@@ -14,8 +14,6 @@ abstract final class HttpString {
   static const String accountBaseUrl = 'https://account.bilibili.com';
   static const String mallBaseUrl = 'https://mall.bilibili.com';
 
-  static const String sponsorBlockBaseUrl = 'https://www.bsbsb.top';
-
   /// 第三方高画质解析服务器（默认值，可在设置中修改）
   static const String qualityResolverBaseUrl = 'http://mxd.indevs.in';
 
