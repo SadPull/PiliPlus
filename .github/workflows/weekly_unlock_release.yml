@@ -41,7 +41,6 @@ jobs:
               run: |
                   git config user.name "unlock-bot"
                   git config user.email "unlock-bot@users.noreply.github.com"
-                  echo "DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
 
             - name: 同步上游
               id: sync
@@ -61,6 +60,16 @@ jobs:
                     git merge upstream/main --no-edit
                     git push origin main
                   fi
+                  # 同一天多次发布时保留之前的标签和安装包。
+                  base="unlock-$(date -u +%Y%m%d)"
+                  tag="$base"
+                  n=2
+                  while git show-ref --verify --quiet "refs/tags/$tag"; do
+                    tag="$base-$n"
+                    n=$((n + 1))
+                  done
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
                   echo "build=true" >> "$GITHUB_OUTPUT"
 
             - name: 构建Java环境
@@ -120,7 +129,8 @@ jobs:
               if: steps.sync.outputs.build == 'true'
               uses: softprops/action-gh-release@v3
               with:
-                  tag_name: unlock-${{ env.DATE }}
+                  tag_name: ${{ steps.sync.outputs.tag }}
+                  target_commitish: ${{ steps.sync.outputs.commit }}
                   name: PiliPlus 解锁版 ${{ env.version }}
                   files: PiliPlus_android_*.apk
                   generate_release_notes: true
