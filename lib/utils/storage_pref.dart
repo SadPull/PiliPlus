@@ -773,6 +773,9 @@ abstract final class Pref {
   static bool get enableShowDanmaku =>
       _setting.get(SettingBoxKey.enableShowDanmaku, defaultValue: true);
 
+  static bool get enableLiveDanmakuEmote =>
+      _setting.get(SettingBoxKey.enableLiveDanmakuEmote, defaultValue: true);
+
   static bool get enableShowLiveDanmaku =>
       _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: true);
 

@@ -214,6 +214,7 @@ abstract final class SettingBoxKey {
       blockTrack = 'blockTrack';
 
   static const String enableShowDanmaku = 'enableShowDanmaku',
+      enableLiveDanmakuEmote = 'enableLiveDanmakuEmote',
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',
       pipNoDanmaku = 'pipNoDanmaku',
       showVipDanmaku = 'showVipDanmaku',

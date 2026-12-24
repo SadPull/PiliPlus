@@ -183,6 +183,8 @@ dependencies:
   window_manager: ^0.7.2
 
 dependency_overrides:
+  canvas_danmaku:
+    path: packages/canvas_danmaku
   flutter_inappwebview_android:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_inappwebview.git

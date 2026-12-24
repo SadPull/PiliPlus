@@ -60,12 +60,78 @@ mixin _LiveDMStreamMixin
           ..init();
   }
 
-  void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
+  LiveEmoteLoader? _emoteLoader;
+  StreamSubscription? _emoteSetting;
+
+  LiveEmoteLoader _createEmoteLoader(int id) {
+    _emoteSetting ??= GStorage.setting
+        .watch(key: SettingBoxKey.enableLiveDanmakuEmote)
+        .listen((_) => _clearEmotes());
+    return LiveEmoteLoader(
+      loadImage: (url) async {
+        final file = await CacheManager.manager.getSingleFile(
+          ImageUtils.safeThumbnailUrl(url, quality: 10),
+        );
+        return decodeLiveEmote(await ImmutableBuffer.fromFilePath(file.path));
+      },
+      loadCatalog: () async {
+        final groups = (await LiveHttp.getLiveEmoticons(roomId: id)).dataOrNull;
+        return [
+          if (groups != null)
+            for (final group in groups) ...?group.emoticons,
+        ];
+      },
+    );
+  }
+
+  void _clearEmotes() {
+    _emoteLoader?.dispose();
+    _emoteLoader = null;
+  }
+
+  void _showOverlay(
+    DanmakuContentItem<DanmakuExtra> item,
+    LiveMessageEmotes emotes,
+    LiveDanmaku extra,
+  ) {
+    final controller = danmakuController;
+    if (controller == null || isClosed) return;
+    if (!Pref.enableLiveDanmakuEmote) {
+      controller.addDanmaku(item);
+      return;
+    }
+
+    final id = roomId;
+    (_emoteLoader ??= _createEmoteLoader(id)).add(
+      item,
+      emotes,
+      standalone: extra.dmType == 1,
+      emit: (content) {
+        if (!isClosed &&
+            roomId == id &&
+            identical(controller, danmakuController) &&
+            plPlayerController.showDanmaku &&
+            plPlayerController.enableShowLiveDanmaku.value &&
+            !isBlocked(item.text, extra.mid)) {
+          controller.addDanmaku(Pref.enableLiveDanmakuEmote ? content : item);
+        }
+      },
+    );
+  }
+
+  void addDm(
+    dynamic msg, {
+    DanmakuContentItem<DanmakuExtra>? item,
+    LiveMessageEmotes? emotes,
+  }) {
     _trimDm();
 
     if (plPlayerController.showDanmaku) {
-      if (item != null && plPlayerController.enableShowLiveDanmaku.value) {
-        danmakuController?.addDanmaku(item);
+      if (item != null &&
+          emotes != null &&
+          msg is DanmakuMsg &&
+          plPlayerController.enableShowLiveDanmaku.value) {
+        _showOverlay(item, emotes, msg.extra);
       }
       if (autoScroll && !disableAutoScroll.value) {
         messages.add(msg);
@@ -93,12 +159,12 @@ mixin _LiveDMStreamMixin
           if (isBlocked(msg, uid)) {
             return;
           }
-          final Map<String, dynamic> extra = jsonDecode(content['extra']);
+          final rawExtra = content['extra'];
+          final Map<String, dynamic> extra = rawExtra is String
+              ? jsonDecode(rawExtra)
+              : rawExtra;
           final name = user['base']['name'];
-          BaseEmote? uemote;
-          if (first[13] case Map<String, dynamic> map) {
-            uemote = BaseEmote.fromJson(map);
-          }
+          final emotes = LiveMessageEmotes(first[13], extra['emots']);
           final checkInfo = info[9];
           final liveExtra = LiveDanmaku(
             id: extra['id_str'],
@@ -119,17 +185,16 @@ mixin _LiveDMStreamMixin
             DanmakuMsg(
               name: name,
               text: msg,
-              emots: (extra['emots'] as Map<String, dynamic>?)?.map(
-                (k, v) => MapEntry(k, BaseEmote.fromJson(v)),
-              ),
-              uemote: uemote,
+              emots: emotes.inline,
+              uemote: emotes.single,
               extra: liveExtra,
               reply: reply,
               medalInfo: GlobalData().showMedal
                   ? UinfoMedal.lightMedal(user['medal'])
                   : null,
             ),
-            DanmakuContentItem(
+            emotes: emotes,
+            item: DanmakuContentItem(
               msg,
               color: DanmakuOptions.blockColorful
                   ? Colors.white
@@ -210,6 +275,9 @@ mixin _LiveDMStreamMixin
   }
 
   void stopLiveMsgStream() {
+    _emoteSetting?.cancel();
+    _emoteSetting = null;
+    _clearEmotes();
     _msgStream?.close();
     _msgStream = null;
   }
