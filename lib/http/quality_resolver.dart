@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonDecode;
 import 'dart:math' show max;
 
 import 'package:PiliPlus/http/browser_ua.dart';
@@ -15,7 +16,28 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+
+// 不跨账号、服务器或属地授权状态复用注册状态和播放地址。
+class _ResolverSession {
+  _ResolverSession(this.mid)
+    : home = Pref.qualityResolverHome,
+      shareRegion = Pref.shareResolverRegion;
+
+  final int mid;
+  final String home;
+  final bool shareRegion;
+  final cache = <String, Map<String, dynamic>>{};
+  bool registered = false;
+  bool checkedRegion = false;
+
+  bool get isCurrent =>
+      QualityResolver.canUse &&
+      Accounts.main.mid == mid &&
+      Pref.qualityResolverHome == home &&
+      Pref.shareResolverRegion == shareRegion;
+}
 
 /// 第三方高画质解析（移植自「网盘下载助手」油猴脚本）
 ///
@@ -27,8 +49,16 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 /// 存在 Cookie 暴露与账号风控风险；每档画质消耗一次解析，有每日免费上限。
 abstract final class QualityResolver {
   // ---- 会话状态 ----
-  static int? _registeredMid;
-  static final Map<String, Map<String, dynamic>> _cache = {};
+  static _ResolverSession? _session;
+
+  static _ResolverSession _sessionFor(int mid) {
+    final current = _session;
+    if (current != null && current.isCurrent) return current;
+    _circuitOpenUntil.clear();
+    _quotaTipUntil = null;
+    return _session = _ResolverSession(mid);
+  }
+
   static DateTime? _quotaTipUntil;
   static final Map<String, DateTime> _circuitOpenUntil = {};
   static DateTime? _autoUpdateAttemptAt;
@@ -42,6 +72,7 @@ abstract final class QualityResolver {
   static final RegExp _scriptHomeRe = RegExp(
     "box\\s*=\\s*\\{\\s*home\\s*:\\s*['\"]([^'\"]+)['\"]",
   );
+
   /// 兜底：脚本头 `// @homepage http://host:port`
   static final RegExp _scriptHomepageRe = RegExp(r'@homepage\s+(\S+)');
 
@@ -59,8 +90,13 @@ abstract final class QualityResolver {
     return until != null && DateTime.now().isBefore(until);
   }
 
+  static bool _isSuccessStatus(int? status) =>
+      status != null && status >= 200 && status < 300;
+
   static Options get _options => Options(
     contentType: Headers.jsonContentType,
+    responseType: ResponseType.plain,
+    followRedirects: false,
     validateStatus: (status) => true,
     // 脚本经 GM_xmlhttpRequest 携带浏览器 UA 发请求, 对齐以免被服务端防护拦截
     headers: {'User-Agent': BrowserUa.pc},
@@ -71,18 +107,28 @@ abstract final class QualityResolver {
     extra: {'account': const NoAccount()},
   );
 
-  /// 组装与油猴脚本一致的 ui 字段
-  static Future<Map<String, dynamic>?> buildUi() async {
+  /// v0.0.8 新增的 region 仅在单独授权后使用。
+  static Future<Map<String, dynamic>?> _buildUi(
+    _ResolverSession session,
+  ) async {
     final account = _loginAccount;
-    if (account == null) return null;
+    if (account == null || !session.isCurrent) return null;
     final cookies = account.cookieJar.toJson();
     // 与脚本一致：缺少关键 Cookie 时直接放弃
     if (!cookies.containsKey('SESSDATA') || !cookies.containsKey('bili_jct')) {
       return null;
     }
     UserInfoData? user = Pref.userInfoCache;
-    user ??= await _refreshUserInfo();
-    if (user == null) return null;
+    if (user?.mid != session.mid) user = null;
+    // 磁盘缓存不含属地，开启共享后每个会话最多为此刷新一次。
+    if (user == null ||
+        (session.shareRegion &&
+            user.ipRegion == null &&
+            !session.checkedRegion)) {
+      session.checkedRegion = true;
+      user = await _refreshUserInfo(session) ?? user;
+    }
+    if (user == null || !session.isCurrent) return null;
     final money = user.money;
     return {
       'ua': BrowserUa.pc,
@@ -93,53 +139,76 @@ abstract final class QualityResolver {
       'money': money != null && money >= 1 ? money.toInt() : 0,
       'cookie': cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
       'csrf': cookies['bili_jct'],
-      // 脚本 v0.0.7 起 ui 新增昵称/头像字段
+      if (session.shareRegion) 'region': ?user.ipRegion,
       'name': user.uname,
       'face': user.face,
     };
   }
 
-  static Future<UserInfoData?> _refreshUserInfo() async {
+  static Future<UserInfoData?> _refreshUserInfo(
+    _ResolverSession session,
+  ) async {
     try {
       final res = await UserHttp.userInfo();
       if (res case Success(:final response)) {
-        GStorage.userInfo.put('userInfoCache', response);
+        if (!session.isCurrent || response.mid != session.mid) return null;
+        await GStorage.userInfo.put('userInfoCache', response);
         return response;
       }
     } catch (_) {}
     return null;
   }
 
-  /// 会话内对当前账号做一次 bzusta 注册/校验
-  /// 返回 null 表示成功，否则为失败原因（透传给用户便于区分服务器故障）
-  static Future<String?> _ensureRegistered(int mid) async {
-    if (_registeredMid == mid) return null;
-    String? error;
+  /// 部分服务端错误消息包含未转义的换行。仅容错读取错误，不能将
+  /// 格式损坏的播放数据当作成功响应。
+  @visibleForTesting
+  static Map<String, dynamic>? decodeEnvelope(Object? body) {
+    if (body is Map<String, dynamic>) return body;
+    if (body is! String) return null;
     try {
-      final ui = await buildUi();
-      if (ui == null) return '获取账号信息失败';
-      final res = await Request().post(
-        '${Pref.qualityResolverHome}/api/bzusta',
-        data: {'ui': ui},
-        options: _options,
-      );
-      if (res.data is Map && res.data['code'] == 0) {
-        _registeredMid = mid;
+      final result = jsonDecode(body);
+      return result is Map<String, dynamic> ? result : null;
+    } on FormatException {
+      if (!body.contains('\n') && !body.contains('\r')) return null;
+      try {
+        final result = jsonDecode(
+          body.replaceAll('\r', r'\r').replaceAll('\n', r'\n'),
+        );
+        if (result case {'code': final int code, 'message': final String msg}
+            when code != 0) {
+          return {'code': code, 'message': msg};
+        }
+      } on FormatException {
         return null;
       }
-      error = res.data is Map && res.data['message'] is String
-          ? '解析服务器返回：${res.data['message']}'
-          : '解析服务器无有效响应';
-    } catch (_) {
-      error = '连接解析服务器失败';
+      return null;
     }
-    // 仅连接层失败（超时/不可达）才尝试从脚本提取新地址后重试一次
-    if (error == '连接解析服务器失败' && await _autoUpdateHome()) {
-      _circuitOpenUntil.clear();
-      _registeredMid = null;
-      return _ensureRegistered(mid);
+  }
+
+  static Future<String?> _ensureRegistered(
+    _ResolverSession session,
+    Map<String, dynamic> ui,
+  ) async {
+    if (session.registered) return null;
+    final res = await Request().post(
+      '${session.home}/api/bzusta',
+      data: {'ui': ui},
+      options: _options,
+    );
+    if (!session.isCurrent) return '解析设置或账号已更改';
+    if (res.statusCode == -1) {
+      // 服务器变更后重新建立会话，不把本次请求重放到另一台服务器。
+      if (await _autoUpdateHome()) return '解析地址已更新，请重试';
+      return '连接解析服务器失败';
     }
-    return error;
+    if (!_isSuccessStatus(res.statusCode)) {
+      return '解析服务器返回 HTTP ${res.statusCode}';
+    }
+    final envelope = decodeEnvelope(res.data);
+    if (envelope == null) return '解析服务器无有效响应 (HTTP ${res.statusCode})';
+    if (envelope['code'] != 0) return '解析服务器返回：${_envelopeError(envelope)}';
+    session.registered = true;
+    return null;
   }
 
   /// 连接失败时从脚本自动提取新地址（30 分钟冷却）。返回地址是否发生了变化
@@ -157,22 +226,28 @@ abstract final class QualityResolver {
   /// 从脚本分发地址抓取脚本文本并提取解析服务器地址
   ///
   /// 返回提取到的地址（含连通性校验），失败返回 null：
-  /// - [auto] 为 true（自动模式）：静默执行，仅提取到与当前不同且可达的地址时才保存
+  /// - [auto] 为 true（自动模式）：仅从 HTTPS 脚本自动应用可达的 HTTPS 地址
   /// - [auto] 为 false（手动模式）：给出结果 Toast，可达与否都返回提取到的地址但不保存
   ///   （由调用方决定是否应用）
-  static Future<String?> updateHomeFromScript({bool auto = false}) async {
+  static Future<String?> updateHomeFromScript({
+    bool auto = false,
+    String? source,
+  }) async {
     String? failToast(String reason) {
       if (!auto) SmartDialog.showToast(reason);
       return null;
     }
 
-    final scriptUrl = Pref.qualityResolverScriptUrl;
+    final scriptUrl = source ?? Pref.qualityResolverScriptUrl;
+    final previousHome = Pref.qualityResolverHome;
+    if (!_isValidHome(scriptUrl)) return failToast('脚本地址无效');
     String? text;
     try {
       final res = await Request().get(
         scriptUrl,
         options: Options(
           responseType: ResponseType.plain,
+          followRedirects: !auto,
           validateStatus: (status) => true,
           // 分发地址可能拦截非浏览器 UA（dio 默认 UA 曾被旧空间拒绝）
           headers: {'User-Agent': BrowserUa.pc},
@@ -182,7 +257,9 @@ abstract final class QualityResolver {
           extra: {'account': const NoAccount()},
         ),
       );
-      if (res.data is String) text = res.data as String;
+      if (_isSuccessStatus(res.statusCode)) {
+        if (res.data is String) text = res.data as String;
+      }
     } catch (_) {}
     if (text == null || text.isEmpty) {
       return failToast('获取脚本失败：$scriptUrl');
@@ -201,14 +278,25 @@ abstract final class QualityResolver {
       return failToast('未能从脚本中提取到解析服务器地址');
     }
 
-    final reachable = await _probeHome(home);
     if (auto) {
-      if (!reachable) return null;
-      if (home == Pref.qualityResolverHome) return null;
-      GStorage.setting.put(SettingBoxKey.qualityResolverHome, home);
+      if (home == previousHome) return null;
+      // HTTP 脚本可能被篡改，不能据此自动更换接收账号信息的服务器。
+      if (!Uri.parse(scriptUrl).isScheme('https') ||
+          !Uri.parse(home).isScheme('https')) {
+        SmartDialog.showToast('发现新解析地址，请在解析服务器设置中手动核对');
+        return null;
+      }
+      if (!await _probeHome(home) ||
+          previousHome != Pref.qualityResolverHome ||
+          scriptUrl != Pref.qualityResolverScriptUrl ||
+          !Pref.enableResolverAutoUpdate) {
+        return null;
+      }
+      await GStorage.setting.put(SettingBoxKey.qualityResolverHome, home);
       SmartDialog.showToast('解析服务器地址已自动更新\n$home');
       return home;
     }
+    final reachable = await _probeHome(home);
     SmartDialog.showToast(
       reachable ? '提取成功：$home' : '已提取到 $home\n（当前连通性检查未通过）',
     );
@@ -217,7 +305,10 @@ abstract final class QualityResolver {
 
   static bool _isValidHome(String home) {
     final uri = Uri.tryParse(home.trim());
-    return uri != null && (uri.isScheme('http') || uri.isScheme('https'));
+    return uri != null &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        (uri.isScheme('http') || uri.isScheme('https'));
   }
 
   static String _normalizeHome(String home) {
@@ -225,19 +316,20 @@ abstract final class QualityResolver {
     return value.endsWith('/') ? value.substring(0, value.length - 1) : value;
   }
 
-  /// 轻量连通性检查：任意 HTTP 响应（含 4xx/5xx）即视为可达
+  /// 仅检查首页状态，不能据此推断播放是否可用。
   static Future<bool> _probeHome(String home) async {
     try {
       final res = await Request().get(
         home,
         options: Options(
+          followRedirects: false,
           validateStatus: (status) => true,
           sendTimeout: const Duration(seconds: 5),
           receiveTimeout: const Duration(seconds: 10),
           extra: {'account': const NoAccount()},
         ),
       );
-      return res.statusCode != -1;
+      return _isSuccessStatus(res.statusCode);
     } catch (_) {
       return false;
     }
@@ -268,9 +360,11 @@ abstract final class QualityResolver {
     void Function(String reason)? onFail,
   }) async {
     final account = _loginAccount;
-    if (account == null) return null;
+    if (account == null || !Pref.enableQualityUnlock) return null;
+    final session = _sessionFor(account.mid);
     final key = '${videoType.name}:${bvid ?? avid}:$cid:$qn';
-    if (_cache[key] case final Map<String, dynamic> cached) return cached;
+    final cached = session.cache[key];
+    if (cached != null) return cached;
 
     Map<String, dynamic>? fail(String reason) {
       if (!silent) SmartDialog.showToast(reason);
@@ -279,12 +373,10 @@ abstract final class QualityResolver {
     }
 
     try {
-      final registerError = await _ensureRegistered(account.mid);
-      if (registerError != null) {
-        return fail(registerError);
-      }
-      final ui = await buildUi();
-      if (ui == null) return fail('获取账号信息失败');
+      final ui = await _buildUi(session);
+      if (ui == null || !session.isCurrent) return fail('获取账号信息失败');
+      final registerError = await _ensureRegistered(session, ui);
+      if (registerError != null) return fail(registerError);
 
       Map<String, dynamic>? envelope;
       var bzview3Error = '';
@@ -292,7 +384,7 @@ abstract final class QualityResolver {
         // 番剧: 转发 ogv/player/playview 请求; url 与当前 web 播放器实抓
         // 请求逐参数一致(GET, 全部参数在 query, wbi 签名), 无请求体,
         // 与油猴脚本转发的浏览器请求形状相同
-        envelope = await _post('bzview3', {
+        envelope = await _post(session, 'bzview3', {
           // 脚本以原 playview 响应是否含 AreaLimitPanel(地区限制) 置位;
           // B 站对地区限制/整片锁定内容直接报错(对应 base:null 的整集解析
           // 路径), 需要服务器走其区域代理解锁, 此时置 true
@@ -333,7 +425,7 @@ abstract final class QualityResolver {
           language: language,
           voiceBalance: voiceBalance,
         );
-        envelope = await _post('bzview2', {
+        envelope = await _post(session, 'bzview2', {
           'ui': ui,
           'url': signedUrl.replaceAll(RegExp('dm_.+?&'), ''),
         });
@@ -358,7 +450,7 @@ abstract final class QualityResolver {
 
       switch (envelope['code']) {
         case 0:
-          return _cache[key] = envelope;
+          return session.cache[key] = envelope;
         case 9:
           _toastQuota();
           return fail('今日免费使用次数已达上限');
@@ -380,25 +472,31 @@ abstract final class QualityResolver {
 
   /// 向解析服务器的 /api/[api] 发送 POST，返回信封 JSON；连接层失败触发该接口熔断
   static Future<Map<String, dynamic>?> _post(
+    _ResolverSession session,
     String api,
     Map<String, dynamic> data,
   ) async {
+    if (!session.isCurrent) return null;
     try {
       final res = await Request().post(
-        '${Pref.qualityResolverHome}/api/$api',
+        '${session.home}/api/$api',
         data: data,
         options: _options,
       );
+      if (!session.isCurrent) return null;
       if (res.statusCode == -1) {
         // 连接层失败（超时/不可达/被重置），该接口熔断一段时间
-        _circuitOpenUntil[api] = DateTime.now().add(const Duration(minutes: 10));
+        _circuitOpenUntil[api] = DateTime.now().add(
+          const Duration(minutes: 10),
+        );
         return null;
       }
-      if (res.data is Map<String, dynamic>) {
-        _restoreMirrorCos(res.data);
-        return res.data;
+      if (!_isSuccessStatus(res.statusCode)) {
+        return {'code': res.statusCode, 'message': 'HTTP ${res.statusCode}'};
       }
-      return null;
+      final envelope = decodeEnvelope(res.data);
+      if (envelope != null) _restoreMirrorCos(envelope);
+      return envelope;
     } catch (_) {
       return null;
     }
@@ -510,8 +608,9 @@ abstract final class QualityResolver {
       //（播放器默认取列表首个为最高画质）
       final mergedVideo = [...?dash.video, ...?newDash?.video];
       final seen = <String>{};
-      mergedVideo.retainWhere((e) => seen.add('${e.id}|${e.codecs ?? ''}'));
-      mergedVideo.sort((a, b) => b.quality.code.compareTo(a.quality.code));
+      mergedVideo
+        ..retainWhere((e) => seen.add('${e.id}|${e.codecs ?? ''}'))
+        ..sort((a, b) => b.quality.code.compareTo(a.quality.code));
       if (mergedVideo.length == (dash.video?.length ?? 0)) return false;
       dash.video = mergedVideo;
 

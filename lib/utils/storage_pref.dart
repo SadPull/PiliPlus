@@ -353,6 +353,9 @@ abstract final class Pref {
     defaultValue: false,
   );
 
+  static bool get shareResolverRegion =>
+      _setting.get(SettingBoxKey.shareResolverRegion, defaultValue: false);
+
   static String get qualityResolverHome {
     final home = _setting.get(
       SettingBoxKey.qualityResolverHome,

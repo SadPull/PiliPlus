@@ -83,7 +83,14 @@ class UserInfoData {
   @HiveField(24)
   int? isSeniorMember;
 
+  // 只保留本次导航接口返回的 IP 属地，不写入 Hive。
+  String? ipRegion;
+
   UserInfoData.fromJson(Map<String, dynamic> json) {
+    if (json['ip_region'] case final String region) {
+      final value = region.trim();
+      if (value.isNotEmpty) ipRegion = value;
+    }
     isLogin = json['isLogin'] ?? false;
     emailVerified = json['email_verified'];
     face = json['face'];

@@ -38,11 +38,16 @@ List<SettingsModel> get videoSettings => [
   ),
   const SwitchModel(
     title: '第三方高画质解析',
-    subtitle:
-        '存在会员限定画质时经解析服务获取更高画质选项；需要大会员观看的番剧、电影等整片锁定内容也会自动尝试解锁。会把账号Cookie提交给第三方服务器，存在风险，开启时会再次确认',
+    subtitle: '存在会员限定画质时经解析服务获取更高画质选项；需要大会员观看的番剧、电影等整片锁定内容也会自动尝试解锁。会把账号Cookie提交给第三方服务器，存在风险，开启时会再次确认',
     leading: Icon(Icons.high_quality),
     setKey: SettingBoxKey.enableQualityUnlock,
     defaultVal: false,
+  ),
+  const SwitchModel(
+    title: '向解析服务器共享 IP 属地',
+    subtitle: '仅在使用第三方高画质解析时发送 B 站返回的 IP 属地。默认服务器使用明文 HTTP，请注意隐私风险',
+    leading: Icon(Icons.location_on_outlined),
+    setKey: SettingBoxKey.shareResolverRegion,
   ),
   NormalModel(
     title: '解析服务器',
@@ -52,7 +57,7 @@ List<SettingsModel> get videoSettings => [
   ),
   const SwitchModel(
     title: '自动更新解析地址',
-    subtitle: '解析服务器连接失败时，自动从脚本地址提取最新服务器并更新',
+    subtitle: '连接失败时检查脚本中的新地址。脚本和新服务器均使用 HTTPS 时自动更新，否则需手动确认',
     leading: Icon(MdiIcons.autorenew),
     setKey: SettingBoxKey.enableResolverAutoUpdate,
     defaultVal: true,
@@ -245,7 +250,9 @@ void _showResolverDialog(BuildContext context, VoidCallback setState) {
       actions: [
         TextButton(
           onPressed: () async {
-            final home = await QualityResolver.updateHomeFromScript();
+            final home = await QualityResolver.updateHomeFromScript(
+              source: scriptController.text.trim(),
+            );
             if (home != null && context.mounted) {
               homeController.text = home;
             }

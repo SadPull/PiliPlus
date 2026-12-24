@@ -23,6 +23,7 @@ abstract final class SettingBoxKey {
       autosync = 'autosync',
       p1080 = 'p1080',
       enableQualityUnlock = 'enableQualityUnlock',
+      shareResolverRegion = 'shareResolverRegion',
       qualityResolverHome = 'qualityResolverHome',
       qualityResolverScriptUrl = 'qualityResolverScriptUrl',
       enableResolverAutoUpdate = 'enableResolverAutoUpdate',
