@@ -219,7 +219,7 @@ class HeaderControlState extends State<HeaderControl>
   AnimationController get toolbarAnimCtr => videoDetailCtr.toolbarAnimCtr;
   late final CommonIntroController introController;
 
-  late final videoInfo = videoDetailCtr.data;
+  PlayUrlModel get videoInfo => videoDetailCtr.data;
   static const subTitleStyle = TextStyle(fontSize: 12);
   static const titleStyle = TextStyle(fontSize: 14);
 

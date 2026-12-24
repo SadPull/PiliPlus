@@ -1213,6 +1213,7 @@ class VideoDetailController extends GetxController
 
   /// 解析失败原因提示(5 分钟节流, 便于定位服务器侧问题)
   void _toastResolveFailOnce(List<String> failTip) {
+    if (failTip.isEmpty) return;
     final now = DateTime.now();
     if (_pgcFailTipUntil == null || now.isAfter(_pgcFailTipUntil!)) {
       _pgcFailTipUntil = now.add(const Duration(minutes: 5));
