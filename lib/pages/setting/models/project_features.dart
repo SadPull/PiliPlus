@@ -1,4 +1,5 @@
 import 'package:PiliPlus/http/quality_resolver.dart';
+import 'package:PiliPlus/pages/live_room/widgets/emote_size_slider.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -14,6 +15,12 @@ List<SettingsModel> get projectFeaturesSettings => [
     leading: Icon(Icons.emoji_emotions_outlined),
     setKey: SettingBoxKey.enableLiveDanmakuEmote,
     defaultVal: true,
+  ),
+  NormalModel(
+    title: '直播飘屏表情大小',
+    leading: const Icon(Icons.photo_size_select_large_outlined),
+    getSubtitle: () => '弹幕字号的 ${Pref.liveDanmakuEmoteSize}% · 仅影响视频上的直播表情',
+    onTap: _showEmoteSizeDialog,
   ),
   const SwitchModel(
     title: '第三方高画质解析',
@@ -42,6 +49,60 @@ List<SettingsModel> get projectFeaturesSettings => [
     defaultVal: true,
   ),
 ];
+
+Future<void> _showEmoteSizeDialog(
+  BuildContext context,
+  VoidCallback refresh,
+) async {
+  var percent = Pref.liveDanmakuEmoteSize;
+  final selected = await showDialog<int>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('直播飘屏表情大小'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 60,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('弹幕预览', style: TextStyle(fontSize: 16)),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.emoji_emotions,
+                    size: 16 * percent / 100,
+                    color: ColorScheme.of(context).primary,
+                  ),
+                ],
+              ),
+            ),
+            LiveEmoteSizeSlider(
+              percent: percent,
+              onChanged: (value) => setState(() => percent = value),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, percent),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (selected != null) {
+    await GStorage.setting.put(SettingBoxKey.liveDanmakuEmoteSize, selected);
+    refresh();
+  }
+}
 
 void _showResolverDialog(BuildContext context, VoidCallback setState) {
   final homeController = TextEditingController(text: Pref.qualityResolverHome);

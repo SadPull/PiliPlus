@@ -4,6 +4,9 @@ class DanmakuOption {
   /// 默认的字体大小
   final double fontSize;
 
+  /// Inline image height relative to the text size.
+  final double imageScale;
+
   /// 字体粗细
   final int fontWeight;
 
@@ -59,6 +62,7 @@ class DanmakuOption {
 
   const DanmakuOption({
     this.fontSize = 16,
+    this.imageScale = 1,
     this.fontWeight = 4,
     this.area = 1.0,
     this.duration = 10,
@@ -78,6 +82,7 @@ class DanmakuOption {
 
   DanmakuOption copyWith({
     double? fontSize,
+    double? imageScale,
     int? fontWeight,
     double? area,
     double? duration,
@@ -96,6 +101,7 @@ class DanmakuOption {
     return DanmakuOption(
       area: area ?? this.area,
       fontSize: fontSize ?? this.fontSize,
+      imageScale: imageScale ?? this.imageScale,
       fontWeight: fontWeight ?? this.fontWeight,
       duration: duration ?? this.duration,
       staticDuration: staticDuration ?? this.staticDuration,

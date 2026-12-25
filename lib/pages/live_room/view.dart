@@ -1,3 +1,4 @@
+import 'dart:async' show StreamSubscription;
 import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/assets.dart';
@@ -944,20 +945,48 @@ class LiveDanmaku extends StatefulWidget {
 class _LiveDanmakuState extends State<LiveDanmaku> {
   PlPlayerController get plPlayerController => widget.plPlayerController;
 
+  late final StreamSubscription _emoteSettings;
+
+  @override
+  void initState() {
+    super.initState();
+    _emoteSettings = GStorage.setting.watch().listen((event) {
+      if (event.key != SettingBoxKey.liveDanmakuEmoteSize &&
+          event.key != SettingBoxKey.enableLiveDanmakuEmote) {
+        return;
+      }
+      final controller = widget.liveRoomController.danmakuController;
+      if (controller != null) {
+        controller.updateOption(
+          controller.option.copyWith(imageScale: DanmakuOptions.liveImageScale),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _emoteSettings.cancel();
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(LiveDanmaku oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.notFullscreen != widget.notFullscreen &&
         !DanmakuOptions.sameFontScale) {
       plPlayerController.danmakuController?.updateOption(
-        DanmakuOptions.get(notFullscreen: widget.notFullscreen),
+        DanmakuOptions.get(notFullscreen: widget.notFullscreen, isLive: true),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final option = DanmakuOptions.get(notFullscreen: widget.notFullscreen);
+    final option = DanmakuOptions.get(
+      notFullscreen: widget.notFullscreen,
+      isLive: true,
+    );
     return DanmakuScreen<DanmakuExtra>(
       createdController: (e) => widget.liveRoomController.danmakuController =
           plPlayerController.danmakuController = e,

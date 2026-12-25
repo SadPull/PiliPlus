@@ -23,13 +23,18 @@ abstract final class DanmakuOptions {
 
   static bool get sameFontScale => danmakuFontScale == danmakuFontScaleFS;
 
+  static double get liveImageScale =>
+      Pref.enableLiveDanmakuEmote ? Pref.liveDanmakuEmoteSize / 100 : 1;
+
   static DanmakuOption get({
     required bool notFullscreen,
     double speed = 1.0,
+    bool isLive = false,
   }) {
     return DanmakuOption(
       fontSize: 15 * (notFullscreen ? danmakuFontScale : danmakuFontScaleFS),
       fontWeight: danmakuFontWeight,
+      imageScale: isLive ? liveImageScale : 1,
       area: danmakuShowArea,
       duration: danmakuDuration / speed,
       staticDuration: danmakuStaticDuration / speed,

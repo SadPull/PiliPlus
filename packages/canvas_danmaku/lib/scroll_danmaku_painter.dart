@@ -6,12 +6,14 @@ import 'package:flutter/rendering.dart' show Canvas;
 
 final class ScrollDanmakuPainter extends BaseDanmakuPainter {
   final double trackHeight;
+  final double imageScale;
   final List<List<DanmakuItem>> danmakuItems;
   final double durationInMilliseconds;
 
   const ScrollDanmakuPainter({
     required super.length,
     required this.trackHeight,
+    this.imageScale = 1,
     required this.danmakuItems,
     required this.durationInMilliseconds,
     required super.fontSize,
@@ -21,6 +23,12 @@ final class ScrollDanmakuPainter extends BaseDanmakuPainter {
     required super.tick,
     super.batchThreshold,
   });
+
+  @override
+  bool shouldRepaint(covariant ScrollDanmakuPainter oldDelegate) =>
+      oldDelegate.trackHeight != trackHeight ||
+      oldDelegate.imageScale != imageScale ||
+      super.shouldRepaint(oldDelegate);
 
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
@@ -72,6 +80,7 @@ final class ScrollDanmakuPainter extends BaseDanmakuPainter {
       fontSize,
       fontWeight,
       strokeWidth,
+      imageScale: imageScale,
     );
     if (!item.suspend) {
       final startPosition = size.width;

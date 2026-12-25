@@ -30,7 +30,7 @@
 
 Both options are available under **Settings → 本项目特色**.
 
-- **[Live danmaku emotes](docs/live-danmaku-emotes.md)** are on by default on Wi-Fi and mobile data. The video overlay displays official, streamer and fan emotes alongside text. It shows the first frame of animated emotes and falls back to text if loading fails. Chat keeps playing animations.
+- **[Live danmaku emotes](docs/live-danmaku-emotes.md)** are on by default on Wi-Fi and mobile data. The video overlay displays official, streamer and fan emotes alongside text. In a live room, open the danmaku settings to adjust emote size from 100% to 300% of the text size (default 200%). The overlay shows the first frame of animated emotes and falls back to text if loading fails. Chat keeps playing animations.
 - **[Third-party video quality resolver](docs/quality-resolver.md)** is off by default. You can configure the server and automatic address updates. Existing preferences carry over. **Enabling this sends your full login cookie to a third party. The default server uses unencrypted HTTP, putting your account at risk of takeover.**
 
 ## Download

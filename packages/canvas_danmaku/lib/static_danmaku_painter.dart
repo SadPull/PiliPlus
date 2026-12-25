@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show Canvas, Size, CustomPainter;
 final class StaticDanmakuPainter extends CustomPainter {
   final int count;
   final double trackHeight;
+  final double imageScale;
   final List<DanmakuItem?> danmakuItems;
   final double staticDurationInMilliseconds;
   final double fontSize;
@@ -15,6 +16,7 @@ final class StaticDanmakuPainter extends CustomPainter {
   StaticDanmakuPainter({
     required this.count,
     required this.trackHeight,
+    this.imageScale = 1,
     required this.danmakuItems,
     required this.staticDurationInMilliseconds,
     required this.fontSize,
@@ -34,6 +36,7 @@ final class StaticDanmakuPainter extends CustomPainter {
             fontSize,
             fontWeight,
             strokeWidth,
+            imageScale: imageScale,
           )
           ..xPosition = (size.width - item.width) / 2;
 
@@ -50,6 +53,8 @@ final class StaticDanmakuPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant StaticDanmakuPainter oldDelegate) =>
       oldDelegate.count != count ||
+      oldDelegate.trackHeight != trackHeight ||
+      oldDelegate.imageScale != imageScale ||
       oldDelegate.fontSize != fontSize ||
       oldDelegate.fontWeight != fontWeight ||
       oldDelegate.strokeWidth != strokeWidth;

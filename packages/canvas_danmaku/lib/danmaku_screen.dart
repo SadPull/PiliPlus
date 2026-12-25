@@ -81,7 +81,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     }
     DmUtils.updateSelfSendPaint(_option.strokeWidth);
 
-    _danmakuHeight = _textPainter.height;
+    _danmakuHeight = _measureTrackHeight();
 
     _ticker = createTicker(_tick);
     _notifier = ValueNotifier(0);
@@ -137,16 +137,23 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     }
   }
 
-  TextPainter get _textPainter => TextPainter(
-    text: TextSpan(
-      text: '弹幕',
-      style: TextStyle(
-        fontSize: _option.fontSize,
-        height: _option.lineHeight,
+  double _measureTrackHeight() {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '弹幕',
+        style: TextStyle(
+          fontSize: _option.fontSize,
+          height: _option.lineHeight,
+        ),
       ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    if (_option.imageScale <= 1) return height;
+    final imageHeight = (_option.fontSize * _option.imageScale).ceilToDouble();
+    return max(height, imageHeight + _option.strokeWidth);
+  }
 
   @override
   void dispose() {
@@ -169,6 +176,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     final paragraph = DmUtils.generateParagraph(
       content: content,
       fontSize: _option.fontSize,
+      imageScale: _option.imageScale,
       fontWeight: _option.fontWeight,
     );
 
@@ -200,6 +208,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
         contentParagraph: paragraph,
         content: content,
         fontSize: _option.fontSize,
+        imageScale: _option.imageScale,
         fontWeight: _option.fontWeight,
         strokeWidth: _option.strokeWidth,
       ),
@@ -332,7 +341,11 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
           : option.durationInMilliseconds;
     }
 
-    final lineHeightChanged = option.lineHeight != _option.lineHeight;
+    final imageScaleChanged = option.imageScale != _option.imageScale;
+    final lineHeightChanged =
+        option.lineHeight != _option.lineHeight ||
+        imageScaleChanged ||
+        (option.imageScale > 1 && option.strokeWidth != _option.strokeWidth);
 
     final fontSizeChanged = option.fontSize != _option.fontSize;
 
@@ -377,18 +390,24 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     }
 
     /// 清理已经存在的 Paragraph 缓存
-    if (clearParagraph) {
-      DmUtils.updateSelfSendPaint(_option.strokeWidth);
+    if (clearParagraph || imageScaleChanged) {
+      DmUtils.updateSelfSendPaint(option.strokeWidth);
       for (var i in _scrollDanmakuItems) {
         for (var e in i) {
-          e.invalidateRaster();
+          if (clearParagraph || e.content.images.isNotEmpty) {
+            e.invalidateRaster();
+          }
         }
       }
       for (var e in _staticDanmakuItems.value) {
-        e?.invalidateRaster();
+        if (e != null && (clearParagraph || e.content.images.isNotEmpty)) {
+          e.invalidateRaster();
+        }
       }
-      for (var item in _specialDanmakuItems) {
-        item.invalidateRaster();
+      if (clearParagraph) {
+        for (var item in _specialDanmakuItems) {
+          item.invalidateRaster();
+        }
       }
     }
 
@@ -396,7 +415,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     final safeAreaChanged = option.safeArea != _option.safeArea;
     _option = option;
     if (fontSizeChanged || lineHeightChanged) {
-      _danmakuHeight = _textPainter.height;
+      _danmakuHeight = _measureTrackHeight();
     }
     if (fontSizeChanged ||
         lineHeightChanged ||
@@ -505,6 +524,13 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
     if (_option.safeArea && _option.area == 1.0) {
       newTrackCount = max(0, newTrackCount - 1);
     }
+    // A small display area should still allow a single enlarged emote row.
+    if (newTrackCount == 0 &&
+        _option.imageScale > 1 &&
+        area > 0 &&
+        _viewHeight >= _danmakuHeight) {
+      newTrackCount = 1;
+    }
     if (newTrackCount != _trackCount) {
       // 丢弃超出屏幕范围的弹幕
       for (var i = newTrackCount; i < _trackCount; i++) {
@@ -556,6 +582,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
                     (p, n) => p + n.length,
                   ),
                   trackHeight: _danmakuHeight,
+                  imageScale: _option.imageScale,
                   danmakuItems: _scrollDanmakuItems,
                   durationInMilliseconds: _scrollVelocityOrDuration,
                   fontSize: _option.fontSize,
@@ -578,6 +605,7 @@ class _DanmakuScreenState<T> extends State<DanmakuScreen<T>>
                 painter: StaticDanmakuPainter(
                   count: value.nonNulls.length,
                   trackHeight: _danmakuHeight,
+                  imageScale: _option.imageScale,
                   danmakuItems: value,
                   staticDurationInMilliseconds:
                       _option.staticDurationInMilliseconds,

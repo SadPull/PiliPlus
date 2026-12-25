@@ -39,7 +39,7 @@ abstract final class DmUtils {
   static void _addContent(
     ui.ParagraphBuilder builder,
     DanmakuContentItem content,
-    double fontSize,
+    double imageHeight,
   ) {
     var cursor = 0;
     for (final span in content.images) {
@@ -47,8 +47,8 @@ abstract final class DmUtils {
         builder.addText(content.text.substring(cursor, span.start));
       }
       builder.addPlaceholder(
-        fontSize * span.image.width / span.image.height,
-        fontSize,
+        imageHeight * span.image.width / span.image.height,
+        imageHeight,
         ui.PlaceholderAlignment.middle,
       );
       cursor = span.end;
@@ -61,6 +61,7 @@ abstract final class DmUtils {
   static ui.Paragraph generateParagraph({
     required DanmakuContentItem content,
     required double fontSize,
+    double imageScale = 1,
     required int fontWeight,
   }) {
     final builder = ui.ParagraphBuilder(
@@ -86,7 +87,7 @@ abstract final class DmUtils {
     }
 
     builder.pushStyle(ui.TextStyle(color: content.color, fontSize: fontSize));
-    _addContent(builder, content, fontSize);
+    _addContent(builder, content, fontSize * imageScale);
 
     return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
@@ -96,6 +97,7 @@ abstract final class DmUtils {
     required ui.Paragraph contentParagraph,
     required DanmakuContentItem content,
     required double fontSize,
+    double imageScale = 1,
     required int fontWeight,
     required double strokeWidth,
   }) {
@@ -151,7 +153,7 @@ abstract final class DmUtils {
       builder.pushStyle(
         ui.TextStyle(fontSize: fontSize, foreground: strokePaint),
       );
-      _addContent(builder, content, fontSize);
+      _addContent(builder, content, fontSize * imageScale);
 
       final strokeParagraph = builder.build()
         ..layout(const ui.ParagraphConstraints(width: double.infinity));

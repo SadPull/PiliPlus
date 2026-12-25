@@ -776,6 +776,16 @@ abstract final class Pref {
   static bool get enableLiveDanmakuEmote =>
       _setting.get(SettingBoxKey.enableLiveDanmakuEmote, defaultValue: true);
 
+  static const minLiveDanmakuEmoteSize = 100;
+  static const maxLiveDanmakuEmoteSize = 300;
+  static const defaultLiveDanmakuEmoteSize = 200;
+
+  static int get liveDanmakuEmoteSize {
+    final value = _setting.get(SettingBoxKey.liveDanmakuEmoteSize);
+    if (value is! int) return defaultLiveDanmakuEmoteSize;
+    return value.clamp(minLiveDanmakuEmoteSize, maxLiveDanmakuEmoteSize);
+  }
+
   static bool get enableShowLiveDanmaku =>
       _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: true);
 

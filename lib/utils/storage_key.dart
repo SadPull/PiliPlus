@@ -216,6 +216,7 @@ abstract final class SettingBoxKey {
 
   static const String enableShowDanmaku = 'enableShowDanmaku',
       enableLiveDanmakuEmote = 'enableLiveDanmakuEmote',
+      liveDanmakuEmoteSize = 'liveDanmakuEmoteSize',
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',
       pipNoDanmaku = 'pipNoDanmaku',
       showVipDanmaku = 'showVipDanmaku',

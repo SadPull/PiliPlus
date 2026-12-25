@@ -317,6 +317,89 @@ void main() {
   }
 
   testWidgets(
+    'changing image scale reflows live emotes without changing text size',
+    (tester) async {
+      late DanmakuController<int> controller;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(devicePixelRatio: 1),
+            child: DanmakuScreen<int>(
+              createdController: (c) => controller = c,
+              option: const DanmakuOption(
+                fontSize: 20,
+                imageScale: 2,
+                strokeWidth: 2,
+              ),
+            ),
+          ),
+        ),
+      );
+      final source = _red();
+      for (final type in [
+        DanmakuItemType.scroll,
+        DanmakuItemType.top,
+        DanmakuItemType.bottom,
+      ]) {
+        expect(
+          controller.addDanmaku(
+            DanmakuContentItem<int>(
+              'a[x]b',
+              type: type,
+              images: [DanmakuImageSpan(1, 4, source)],
+            ),
+          ),
+          isTrue,
+        );
+      }
+      source.dispose();
+      expect(
+        controller.addDanmaku(DanmakuContentItem<int>('ab', type: .top)),
+        isTrue,
+      );
+      await tester.pump();
+      final top = controller.staticDanmaku.first!;
+      final plain = controller.staticDanmaku[1]!;
+      final scroll = controller.scrollDanmaku.first.single;
+      final originalTracks = controller.trackCount;
+      expect(controller.staticDanmaku.last!.width, closeTo(122, 0.1));
+      expect(plain.width, closeTo(42, 0.1));
+      final textRaster = plain.image;
+      for (final scale in [2.0, 3.0, 1.0]) {
+        controller.updateOption(controller.option.copyWith(imageScale: scale));
+        await tester.pump();
+        expect(top.width, closeTo(42 + 40 * scale, 0.1));
+        expect(scroll.width, top.width);
+        expect(plain.image, same(textRaster));
+        expect(plain.width, closeTo(42, 0.1));
+        if (scale == 3) expect(controller.trackCount, lessThan(originalTracks));
+        if (scale == 1) {
+          expect(controller.trackCount, greaterThan(originalTracks));
+        }
+        final raster = top.image!;
+        final pixels = (await tester.runAsync(raster.toByteData))!;
+        final center = raster.height ~/ 2 * raster.width;
+        expect(pixels.getUint32(4 * (center + 30)), 0xff0000ff);
+        expect(pixels.getUint32(4 * (center + raster.width - 10)), 0xffffffff);
+        // At 100% the configured 1.6 line height still reserves 32 px.
+        final secondRow = scale == 1 ? 32.0 : top.height;
+        expect(
+          controller.findSingleDanmaku(Offset(400, secondRow + 2))?.$2,
+          same(plain),
+        );
+      }
+      controller.updateOption(
+        controller.option.copyWith(imageScale: 3, area: 0.1),
+      );
+      await tester.pump();
+      expect(controller.trackCount, 1);
+      expect(top.width, closeTo(162, 0.1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'canvas paints inline images on all tracks and relayout survives cache disposal',
     (tester) async {
       late DanmakuController<int> controller;

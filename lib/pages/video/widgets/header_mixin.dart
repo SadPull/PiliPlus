@@ -1,9 +1,13 @@
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
+import 'package:PiliPlus/pages/live_room/widgets/emote_size_slider.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,6 +75,7 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
         void setOptions() => danmakuController?.updateOption(
           DanmakuOptions.get(
             notFullscreen: !isFullScreen,
+            isLive: isLive,
             speed: plPlayerController.playbackSpeed,
           ),
         );
@@ -180,6 +185,20 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    if (isLive && Pref.enableLiveDanmakuEmote)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: LiveEmoteSizeSlider(
+                          percent: Pref.liveDanmakuEmoteSize,
+                          onChanged: (percent) {
+                            GStorage.setting.put(
+                              SettingBoxKey.liveDanmakuEmoteSize,
+                              percent,
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      ),
                     if (!isLive) ...[
                       Row(
                         mainAxisAlignment: .spaceBetween,

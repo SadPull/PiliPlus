@@ -59,18 +59,21 @@ class DanmakuItem<T> {
   void drawParagraphIfNeeded(
     double fontSize,
     int fontWeight,
-    double strokeWidth,
-  ) {
+    double strokeWidth, {
+    double imageScale = 1,
+  }) {
     if (image == null) {
       final paragraph = DmUtils.generateParagraph(
         content: content,
         fontSize: fontSize,
+        imageScale: imageScale,
         fontWeight: fontWeight,
       );
       image = DmUtils.recordDanmakuImage(
         contentParagraph: paragraph,
         content: content,
         fontSize: fontSize,
+        imageScale: imageScale,
         fontWeight: fontWeight,
         strokeWidth: strokeWidth,
       );
