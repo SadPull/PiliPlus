@@ -121,13 +121,11 @@ void main() {
         Request.dio.interceptors.remove(mock);
       });
       Accounts.accountMode[index] = LoginAccount(
-        BiliCookieJar.fromJson({
+        cookieJar: BiliCookieJar.fromJson({
           'DedeUserID': '123',
           'SESSDATA': 'fixture',
           'bili_jct': 'fixture',
         }),
-        null,
-        null,
       );
       await GStorage.setting.putAll({
         SettingBoxKey.enableQualityUnlock: true,
